@@ -36,7 +36,7 @@ export default defineNuxtConfig({
   },
    ui: {
     theme: {
-      colors: ['primary', 'secondary', 'success', 'info', 'warning', 'error','tertiary']
+      colors: ['primary', 'secondary', 'success', 'info', 'warning', 'error','tertiary','orange','teal']
     }
   },
   // nitro: {

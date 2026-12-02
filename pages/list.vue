@@ -93,6 +93,8 @@ const mapColor = (colorName?: string) => {
     case 'green': return 'success'
     case 'yellow': return 'warning'
     case 'indigo': return 'tertiary'
+    case 'orange': return 'orange'
+    case 'teal': return 'teal'
     default: return 'neutral'
   }
 }

@@ -3,7 +3,9 @@ export default defineAppConfig({
     colors: {
       primary: 'rose',
       neutral: 'taupe',
-      tertiary: 'indigo'
+      tertiary: 'indigo',
+      orange: 'orange',
+      teal: 'teal'
     },
     card: {
       defaultVariants: {

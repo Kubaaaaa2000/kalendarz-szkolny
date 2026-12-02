@@ -306,8 +306,8 @@ watch(isLoggedIn, (loggedIn) => {
   <div>
       <div>
         <div v-if="isLoggedIn && activeCalendarView === 'admin'">
-          <SchoolCalendar /> 
-           
+          <!-- <SchoolCalendar />  -->
+           <InProgress/>
         </div>
         <div v-else>
           <!-- <CalendarConst /> -->

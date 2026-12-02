@@ -67,21 +67,96 @@ if (!printData.value) {
 
 const schoolYearStart = computed(() => printData.value?.schoolYearStart ?? 0)
 const events = computed(() => printData.value?.events ?? [])
-const { monthsGrid } = useSchoolYearCalendar(schoolYearStart, events)
+const { monthsGrid, getPracticeLineClass } = useSchoolYearCalendar(schoolYearStart, events)
 
 const normalizeCategoryName = (name: string) =>
   name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
-const getEventsByCategoryColor = (color: string) =>
-  events.value.filter(event => event.event_categories?.color?.toLowerCase() === color)
+const sortEventsByDate = (items: typeof events.value) =>
+  [...items].sort((a, b) => a.start_date.localeCompare(b.start_date))
+
+const isMeetingOrConsultation = (event: (typeof events.value)[number]) => {
+  const searchText = normalizeCategoryName(
+    `${event.title} ${event.event_categories?.name ?? ''}`
+  )
+  return ['konsultac', 'zebran', 'rodzic'].some(fragment => searchText.includes(fragment))
+}
+
+const getEventsByCategoryColor = (color: string) => {
+  const allowedTitleKeywords = color === 'yellow'
+    ? ['zajec dydaktycznych']
+    : color === 'orange'
+      ? [
+          'wszystkich',
+          'konferencja',
+          'dzien otwarty',
+          'matur',
+          'egzamin',
+          'bozym ciele'
+        ]
+      : []
+
+  return sortEventsByDate(events.value.filter(event => {
+    const title = normalizeCategoryName(event.title)
+    return event.event_categories?.color?.toLowerCase() === color
+      && !isMeetingOrConsultation(event)
+      && allowedTitleKeywords.some(keyword => title.includes(keyword))
+  }))
+}
 
 const getEventsByCategoryName = (...fragments: string[]) => {
   const normalizedFragments = fragments.map(normalizeCategoryName)
-  return events.value.filter(event => {
+  return sortEventsByDate(events.value.filter(event => {
     const categoryName = normalizeCategoryName(event.event_categories?.name ?? '')
     return normalizedFragments.some(fragment => categoryName.includes(fragment))
-  })
+  }))
 }
+
+const semesterEvents = computed(() => {
+  const firstSemesterEndDates = events.value
+    .filter(event => {
+      const title = normalizeCategoryName(event.title)
+      const isFirstSemester = (title.includes('i polrocza') && !title.includes('ii polrocza'))
+        || title.includes('pierwszego polrocza')
+      return isFirstSemester
+        && (title.includes('zakonczenie') || title.includes('koniec'))
+    })
+    .map(event => event.start_date)
+    .sort()
+  const firstSemesterEndDate = firstSemesterEndDates[firstSemesterEndDates.length - 1]
+    ?? `${schoolYearStart.value + 1}-01-15`
+  const summaryKeywords = [
+    'rozpoczecie',
+    'oddawania krwi',
+    'dzien otwarty',
+    'przerwa',
+    'ferie',
+    'zajec dydaktycznych',
+    'zakonczenie'
+  ]
+
+  const result = {
+    first: [] as typeof events.value,
+    second: [] as typeof events.value
+  }
+
+  for (const event of events.value) {
+    const title = normalizeCategoryName(event.title)
+    if (isMeetingOrConsultation(event)) continue
+    if (!summaryKeywords.some(keyword => title.includes(keyword))) continue
+
+    if (event.start_date <= firstSemesterEndDate) {
+      result.first.push(event)
+    } else {
+      result.second.push(event)
+    }
+  }
+
+  result.first = sortEventsByDate(result.first)
+  result.second = sortEventsByDate(result.second)
+
+  return result
+})
 
 const formatRange = (start: string, end?: string | null) => {
   const fmt = (d: string) => {
@@ -127,7 +202,7 @@ onBeforeUnmount(() => {
 <template>
   <div class=" min-h-screen p-4 print:p-0 print:bg-white text-black font-sans">
     <!-- Pasek akcji widoczny tylko na ekranie -->
-    <div class="max-w-[297mm] mx-auto mb-4 flex justify-between items-center bg-white p-3 rounded-lg shadow print:hidden">
+    <div class="sticky top-0 z-30 max-w-[297mm] mx-auto mb-4 flex justify-between items-center bg-white p-3 rounded-lg shadow print:hidden">
       <span class="text-sm font-medium text-neutral-700">Podgląd wydruku A4 (poziomo)</span>
       <label v-if="isLoggedIn" class="flex items-center gap-2 text-sm font-medium text-neutral-700">
         Rok szkolny
@@ -164,7 +239,7 @@ onBeforeUnmount(() => {
     >
       
       <!-- NAGŁÓWEK -->
-      <header class="flex items-center justify-between px-6 mb-2">
+      <header class="sticky top-0 z-20 flex items-center justify-between bg-white px-6 mb-2 print:static">
         <img src="/logo-zs4.png" alt="Logo ZS4" class="h-14 w-auto object-contain" />
         <div class="text-center font-serif">
           <h1 class="text-[15px] font-bold tracking-wide uppercase">
@@ -205,20 +280,36 @@ onBeforeUnmount(() => {
                     v-for="(cell, dIdx) in week"
                     :key="dIdx"
                     class="border-r border-black h-[15px] relative p-0 font-medium text-[8.5px]"
-                    :class="[
-                      cell.isWeekend ? 'bg-[#94a3b8]' : '',
-                      cell.hatchClass
-                    ]"
-                    :style="cell.bgColor && !cell.secondaryBgColor ? { backgroundColor: cell.bgColor } : {}"
+                    :class="cell.isWeekend ? 'bg-[#94a3b8]' : ''"
+                    :style="cell.bgColor ? { backgroundColor: cell.bgColor } : {}"
                   >
                     <!-- Trójkątny podział dla dni z dwoma kolorami (np. 15 stycznia) -->
                     <div
                       v-if="cell.bgColor && cell.secondaryBgColor"
                       class="absolute inset-0"
                       :style="{
-                        background: `linear-gradient(135deg, ${cell.bgColor} 50%, ${cell.secondaryBgColor} 50%)`
+                        backgroundColor: cell.secondaryBgColor,
+                        clipPath: 'polygon(100% 0, 100% 100%, 0 100%)'
                       }"
                     ></div>
+                    <svg
+                      v-if="cell.lineClass"
+                      :class="cell.lineClass"
+                      class="absolute inset-0 h-full w-full pointer-events-none"
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                    >
+                      <line
+                        x1="0"
+                        y1="100"
+                        x2="100"
+                        y2="0"
+                        stroke="currentColor"
+                        stroke-width="1"
+                        vector-effect="non-scaling-stroke"
+                      />
+                    </svg>
                     <span class="relative z-10">{{ cell.dayNumber || '' }}</span>
                   </td>
                 </tr>
@@ -263,15 +354,21 @@ onBeforeUnmount(() => {
 
           <div class="space-y-1 pt-1">
             <div class="font-bold uppercase text-[8.5px]">Pierwsze Półrocze</div>
-            <div v-for="ev in getEventsByCategoryName('I półrocze')" :key="ev.id">
+            <div v-for="ev in semesterEvents.first" :key="ev.id">
               <strong>{{ formatRange(ev.start_date, ev.end_date) }}</strong> – {{ ev.title }}
+            </div>
+            <div v-if="semesterEvents.first.length === 0" class="text-neutral-500">
+              Brak wydarzeń
             </div>
           </div>
 
           <div class="space-y-1 pt-1">
             <div class="font-bold uppercase text-[8.5px]">Drugie Półrocze</div>
-            <div v-for="ev in getEventsByCategoryName('II półrocze')" :key="ev.id">
+            <div v-for="ev in semesterEvents.second" :key="ev.id">
               <strong>{{ formatRange(ev.start_date, ev.end_date) }}</strong> – {{ ev.title }}
+            </div>
+            <div v-if="semesterEvents.second.length === 0" class="text-neutral-500">
+              Brak wydarzeń
             </div>
           </div>
         </aside>
@@ -296,8 +393,25 @@ onBeforeUnmount(() => {
           <div>
             <div class="font-bold pl-5 mb-0.5">praktyki zawodowe klasy:</div>
             <div class="space-y-0.5">
-              <div v-for="ev in getEventsByCategoryName('praktyki')" :key="ev.id" class="flex items-center gap-1.5">
-                <span class="w-3.5 h-2.5 border border-black inline-block" :class="`hatch-${ev.event_categories?.color}`"></span>
+              <div v-for="(ev, index) in getEventsByCategoryName('praktyki')" :key="ev.id" class="flex items-center gap-1.5">
+                <span class="relative w-3.5 h-2.5 overflow-hidden border border-black inline-block" :class="getPracticeLineClass(index)">
+                  <svg
+                    class="absolute inset-0 h-full w-full"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                  >
+                    <line
+                      x1="0"
+                      y1="100"
+                      x2="100"
+                      y2="0"
+                      stroke="currentColor"
+                      stroke-width="1"
+                      vector-effect="non-scaling-stroke"
+                    />
+                  </svg>
+                </span>
                 <span>{{ ev.title }}</span>
               </div>
             </div>
@@ -370,35 +484,16 @@ onBeforeUnmount(() => {
   transform-origin: top left;
 }
 
-/* Ukośne paski dla praktyk zawodowych */
-.hatch-purple {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 3px,
-    #a855f7 3px,
-    #a855f7 4.5px
-  );
+.line-purple {
+  color: #a855f7;
 }
 
-.hatch-blue {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 3px,
-    #0284c7 3px,
-    #0284c7 4.5px
-  );
+.line-blue {
+  color: #0284c7;
 }
 
-.hatch-green {
-  background-image: repeating-linear-gradient(
-    45deg,
-    transparent,
-    transparent 3px,
-    #16a34a 3px,
-    #16a34a 4.5px
-  );
+.line-green {
+  color: #16a34a;
 }
 
 /* Wymuszenie drukowania kolorów tła w przeglądarce */

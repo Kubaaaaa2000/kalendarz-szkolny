@@ -50,7 +50,9 @@ const mapColor = (colorName: string): string => {
     blue: 'info',
     indigo: 'tertiary',
     green: 'success',
-    gray: 'neutral'
+    gray: 'neutral',
+    orange: 'orange',
+    teal: 'teal'
   }
   return map[colorName] || 'primary'
 }

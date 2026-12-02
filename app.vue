@@ -77,7 +77,7 @@ const profileMenuItems = [
 
 
 <template>
-    <header class="w-full min-h-16 sm:h-20 flex justify-between items-center px-4 sm:px-8 border-b border-gray-200 dark:border-gray-800 gap-3 print:hidden"> 
+    <header class="sticky top-0 z-40 w-full min-h-16 sm:h-20 flex justify-between items-center px-4 sm:px-8 border-b border-gray-200 dark:border-gray-800 bg-white/95 backdrop-blur dark:bg-neutral-950/95 gap-3 print:hidden"> 
 
         <div class="flex-1 min-w-0">
             <h1 class="text-primary text-lg sm:text-3xl font-bold truncate">Kalendarz roku szkolnego</h1>

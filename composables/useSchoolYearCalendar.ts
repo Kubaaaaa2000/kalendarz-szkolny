@@ -6,7 +6,7 @@ export interface CalendarDayCell {
   isWeekend: boolean
   bgColor: string | null // np. '#ff0000', '#ffff00', '#f5cba7', '#00b0f0', '#00b050', '#d946ef'
   secondaryBgColor?: string | null // dla dni z dwoma wydarzeniami (trójkątny podział)
-  hatchClass: string | null // np. 'hatch-green' dla praktyk
+  lineClass: string | null
   isSchoolDay: boolean
 }
 
@@ -19,6 +19,10 @@ export interface MonthGrid {
 }
 
 export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, events: Ref<any[]>) {
+  const practiceLineColors = ['green', 'blue', 'purple'] as const
+  const getPracticeLineClass = (index: number) =>
+    `line-${practiceLineColors[index % practiceLineColors.length]}`
+
   const monthNames = [
     'styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec',
     'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'
@@ -33,6 +37,20 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
     green: '#00b050',    // rada klasyfikacyjna
     purple: '#d946ef'    // wydarzenia specjalne (np. 9 paź)
   }
+
+  const practiceLineClasses = computed(() => {
+    const classes = new Map<string, string>()
+    let practiceIndex = 0
+
+    for (const event of events.value) {
+      if (event.event_categories?.name?.toLowerCase().includes('praktyki')) {
+        classes.set(event.id, getPracticeLineClass(practiceIndex))
+        practiceIndex++
+      }
+    }
+
+    return classes
+  })
 
   const monthsGrid = computed<MonthGrid[]>(() => {
     const yearStart = toValue(startYear)
@@ -69,7 +87,7 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
           dayNumber: null,
           isWeekend: i >= 5,
           bgColor: null,
-          hatchClass: null,
+          lineClass: null,
           isSchoolDay: false
         })
       }
@@ -89,16 +107,18 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
 
         let bgColor: string | null = null
         let secondaryBgColor: string | null = null
-        let hatchClass: string | null = null
+        let lineClass: string | null = null
         let blocksSchoolDay = false
 
         for (const ev of dayEvents) {
           const catColor = ev.event_categories?.color
+          if (isWeekend && catColor !== 'red') continue
+
           const mapped = templateColorMap[catColor] || null
 
           // Zakładamy, że kategoria praktyk ma np. flagę lub nazwę 'praktyki'
           if (ev.event_categories?.name?.toLowerCase().includes('praktyki')) {
-            hatchClass = `hatch-${catColor}` // np. hatch-green, hatch-blue, hatch-purple
+            lineClass = practiceLineClasses.value.get(ev.id) ?? null
           } else if (mapped) {
             if (!bgColor) {
               bgColor = mapped
@@ -124,7 +144,7 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
           isWeekend,
           bgColor,
           secondaryBgColor,
-          hatchClass,
+          lineClass,
           isSchoolDay
         })
       }
@@ -137,7 +157,7 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
           dayNumber: null,
           isWeekend: idx >= 5,
           bgColor: null,
-          hatchClass: null,
+          lineClass: null,
           isSchoolDay: false
         })
       }
@@ -158,5 +178,5 @@ export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, event
     })
   })
 
-  return { monthsGrid }
+  return { monthsGrid, getPracticeLineClass }
 }
