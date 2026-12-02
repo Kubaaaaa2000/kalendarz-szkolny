@@ -1,26 +1,86 @@
 <script setup lang="ts">
+import type { Database } from '~/types/database.types'
+
 definePageMeta({ layout: false })
 
-const client = useSupabaseClient()
-const schoolYearStart = ref(2026)
+const client = useSupabaseClient<Database>()
+const user = useSupabaseUser()
+const isLoggedIn = computed(() => !!user.value)
 
-const { data: events } = await useAsyncData('print-events', async () => {
-  const { data } = await client
-    .from('events')
-    .select('*, event_categories(*)')
-    .gte('start_date', `${schoolYearStart.value}-09-01`)
-    .lte('start_date', `${schoolYearStart.value + 1}-08-31`)
-    .order('start_date', { ascending: true })
-  return data || []
+const { data: academicYears, error: academicYearsError } = await useAsyncData('print-academic-years', async () => {
+  let query = client
+    .from('academic_years')
+    .select('id, name, start_date, is_active')
+    .order('start_date', { ascending: false })
+
+  if (!isLoggedIn.value) {
+    query = query.eq('is_active', true)
+  }
+
+  const { data, error } = await query
+  if (error) throw error
+  if (!data?.some(year => year.is_active)) {
+    throw createError({ statusCode: 404, statusMessage: 'Nie znaleziono aktywnego roku szkolnego.' })
+  }
+
+  return data
 })
 
-const { monthsGrid } = useSchoolYearCalendar(schoolYearStart.value, computed(() => events.value || []))
+if (academicYearsError.value) throw academicYearsError.value
+if (!academicYears.value) {
+  throw createError({ statusCode: 500, statusMessage: 'Nie udało się pobrać lat szkolnych.' })
+}
 
-// Filtrowanie sekcji do legendarnych list po prawej i na dole
-const getEventsByCategoryName = (fragment: string) => {
-  return (events.value || []).filter(e =>
-    e.event_categories?.name?.toLowerCase().includes(fragment.toLowerCase())
-  )
+const activeYear = academicYears.value.find(year => year.is_active)
+if (!activeYear) {
+  throw createError({ statusCode: 404, statusMessage: 'Nie znaleziono aktywnego roku szkolnego.' })
+}
+
+const selectedYearId = ref(activeYear.id)
+
+const { data: printData, error: printDataError, pending: printDataPending } = await useAsyncData('print-calendar-data', async () => {
+  const selectedYear = academicYears.value?.find(year => year.id === selectedYearId.value)
+  if (!selectedYear) {
+    throw createError({ statusCode: 400, statusMessage: 'Wybrany rok szkolny nie istnieje.' })
+  }
+
+  const { data: events, error: eventsError } = await client
+    .from('events')
+    .select('*, event_categories(*)')
+    .eq('academic_year_id', selectedYear.id)
+    .order('start_date', { ascending: true })
+
+  if (eventsError) throw eventsError
+
+  return {
+    schoolYearStart: Number(selectedYear.start_date.slice(0, 4)),
+    events
+  }
+}, {
+  watch: [selectedYearId]
+})
+
+if (printDataError.value) throw printDataError.value
+if (!printData.value) {
+  throw createError({ statusCode: 500, statusMessage: 'Nie udało się pobrać danych kalendarza.' })
+}
+
+const schoolYearStart = computed(() => printData.value?.schoolYearStart ?? 0)
+const events = computed(() => printData.value?.events ?? [])
+const { monthsGrid } = useSchoolYearCalendar(schoolYearStart, events)
+
+const normalizeCategoryName = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+const getEventsByCategoryColor = (color: string) =>
+  events.value.filter(event => event.event_categories?.color?.toLowerCase() === color)
+
+const getEventsByCategoryName = (...fragments: string[]) => {
+  const normalizedFragments = fragments.map(normalizeCategoryName)
+  return events.value.filter(event => {
+    const categoryName = normalizeCategoryName(event.event_categories?.name ?? '')
+    return normalizedFragments.some(fragment => categoryName.includes(fragment))
+  })
 }
 
 const formatRange = (start: string, end?: string | null) => {
@@ -35,21 +95,73 @@ const formatRange = (start: string, end?: string | null) => {
   return `${fmt(start)} – ${fmt(end)}`
 }
 
+const fitSheetToPage = () => {
+  const sheet = document.querySelector<HTMLElement>('.sheet')
+  if (!sheet) return
+
+  const scale = Math.min(
+    1,
+    sheet.clientHeight / sheet.scrollHeight,
+    sheet.clientWidth / sheet.scrollWidth
+  )
+  sheet.style.transform = `scale(${scale})`
+}
+
+const resetSheetScale = () => {
+  const sheet = document.querySelector<HTMLElement>('.sheet')
+  if (sheet) sheet.style.transform = ''
+}
+
 const triggerPrint = () => window.print()
+
+onMounted(() => {
+  window.addEventListener('beforeprint', fitSheetToPage)
+  window.addEventListener('afterprint', resetSheetScale)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeprint', fitSheetToPage)
+  window.removeEventListener('afterprint', resetSheetScale)
+})
 </script>
 
 <template>
-  <div class="bg-neutral-100 min-h-screen p-4 print:p-0 print:bg-white text-black font-sans">
+  <div class=" min-h-screen p-4 print:p-0 print:bg-white text-black font-sans">
     <!-- Pasek akcji widoczny tylko na ekranie -->
     <div class="max-w-[297mm] mx-auto mb-4 flex justify-between items-center bg-white p-3 rounded-lg shadow print:hidden">
       <span class="text-sm font-medium text-neutral-700">Podgląd wydruku A4 (poziomo)</span>
-      <UButton icon="i-lucide-printer" color="primary" @click="triggerPrint">
+      <label v-if="isLoggedIn" class="flex items-center gap-2 text-sm font-medium text-neutral-700">
+        Rok szkolny
+        <select
+          v-model="selectedYearId"
+          class="rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm"
+          aria-label="Wybierz rok szkolny do wyświetlenia i drukowania"
+        >
+          <option v-for="year in academicYears" :key="year.id" :value="year.id">
+            {{ year.name }}
+          </option>
+        </select>
+      </label>
+      <span v-if="printDataError" class="text-sm text-red-600" role="alert">
+        Nie udało się pobrać danych wybranego roku szkolnego.
+      </span>
+      <UButton
+        icon="i-lucide-printer"
+        color="primary"
+        :disabled="printDataPending || !!printDataError"
+        @click="triggerPrint"
+      >
         Drukuj / Zapisz jako PDF
       </UButton>
     </div>
 
+    <div v-if="printDataPending" class="mx-auto max-w-[297mm] bg-white p-6 text-center print:hidden">
+      Ładowanie kalendarza...
+    </div>
     <!-- Arkusz A4 Landscape -->
-    <div class="sheet bg-white mx-auto w-[297mm] min-h-[210mm] p-[6mm] shadow-lg print:shadow-none print:w-full flex flex-col justify-between text-[9px] leading-tight">
+    <div
+      v-else-if="!printDataError"
+      class="sheet bg-white mx-auto w-[297mm] min-h-[210mm] p-[6mm] shadow-lg print:shadow-none print:w-full flex flex-col justify-between text-[9px] leading-tight"
+    >
       
       <!-- NAGŁÓWEK -->
       <header class="flex items-center justify-between px-6 mb-2">
@@ -130,7 +242,7 @@ const triggerPrint = () => window.print()
               <div>
                 <div>rozpoczęcie i zakończenie zajęć dydaktycznych:</div>
                 <ul class="list-disc pl-4">
-                  <li v-for="ev in getEventsByCategoryName('rozpoczęcie')" :key="ev.id">
+                  <li v-for="ev in getEventsByCategoryColor('yellow')" :key="ev.id">
                     {{ formatRange(ev.start_date) }} – {{ ev.title }}
                   </li>
                 </ul>
@@ -141,7 +253,7 @@ const triggerPrint = () => window.print()
               <div>
                 <div>dni wolne od zajęć dydaktycznych, w tym:</div>
                 <ul class="list-disc pl-4">
-                  <li v-for="ev in getEventsByCategoryName('wolne od zajęć')" :key="ev.id">
+                  <li v-for="ev in getEventsByCategoryColor('orange')" :key="ev.id">
                     {{ formatRange(ev.start_date, ev.end_date) }} – {{ ev.title }}
                   </li>
                 </ul>
@@ -200,8 +312,8 @@ const triggerPrint = () => window.print()
               <span>zebrania z rodzicami</span>
             </div>
             <div class="pl-5 space-y-0.5">
-              <div v-for="ev in getEventsByCategoryName('zebrania')" :key="ev.id" class="flex justify-between pr-4">
-                <span>{{ formatRange(ev.start_date) }}</span>
+              <div v-for="ev in getEventsByCategoryName('zebranie')" :key="ev.id" class="flex justify-between pr-4">
+                <span>{{ formatRange(ev.start_date) }} ({{ ev.title }})</span>
                 <span v-if="ev.start_time">g. {{ ev.start_time.substring(0, 5) }}</span>
               </div>
             </div>
@@ -231,7 +343,7 @@ const triggerPrint = () => window.print()
           </div>
           <div>
             <div class="font-bold mb-0.5">egzaminy zawodowe – część praktyczna sesja zimowa, kwalifikacje</div>
-            <div v-for="ev in getEventsByCategoryName('praktyczna zima')" :key="ev.id" class="grid grid-cols-12">
+            <div v-for="ev in getEventsByCategoryName('praktyczna zima', 'sesja zimowa')" :key="ev.id" class="grid grid-cols-12">
               <span class="col-span-5">{{ formatRange(ev.start_date, ev.end_date) }}</span>
               <span class="col-span-7">– {{ ev.title }}</span>
             </div>
@@ -241,7 +353,7 @@ const triggerPrint = () => window.print()
         <!-- Kolumna 4: Egzaminy praktyczne lato -->
         <div class="col-span-3">
           <div class="font-bold mb-0.5">egzaminy zawodowe – część praktyczna sesja letnia, kwalifikacje</div>
-          <div v-for="ev in getEventsByCategoryName('praktyczna lato')" :key="ev.id" class="grid grid-cols-12">
+          <div v-for="ev in getEventsByCategoryName('praktyczna lato', 'sesja letnia')" :key="ev.id" class="grid grid-cols-12">
             <span class="col-span-5">{{ formatRange(ev.start_date, ev.end_date) }}</span>
             <span class="col-span-7">– {{ ev.title }}</span>
           </div>
@@ -254,6 +366,10 @@ const triggerPrint = () => window.print()
   </div>
 </template>
 <style>
+.sheet {
+  transform-origin: top left;
+}
+
 /* Ukośne paski dla praktyk zawodowych */
 .hatch-purple {
   background-image: repeating-linear-gradient(
@@ -289,8 +405,46 @@ const triggerPrint = () => window.print()
 @media print {
   @page {
     size: A4 landscape;
-    margin: 5mm;
+    margin: 0;
   }
+
+  html,
+  body {
+    width: 297mm;
+    height: 210mm;
+    margin: 0 !important;
+    overflow: hidden;
+  }
+
+  main {
+    min-height: 0 !important;
+    padding: 0 !important;
+  }
+
+  .sheet {
+    box-sizing: border-box;
+    width: 297mm !important;
+    height: 210mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 4mm !important;
+    overflow: hidden;
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  .sheet td {
+    height: 12px !important;
+  }
+
+  .sheet header,
+  .sheet table,
+  .sheet aside,
+  .sheet footer {
+    break-inside: avoid-page;
+    page-break-inside: avoid;
+  }
+
   body {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;

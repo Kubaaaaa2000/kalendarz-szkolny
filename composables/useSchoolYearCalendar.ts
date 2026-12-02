@@ -1,3 +1,5 @@
+import { toValue, type MaybeRefOrGetter } from 'vue'
+
 export interface CalendarDayCell {
   dateStr: string | null // 'YYYY-MM-DD'
   dayNumber: number | null
@@ -16,26 +18,10 @@ export interface MonthGrid {
   schoolDaysCount: number
 }
 
-export function useSchoolYearCalendar(startYear: number, events: Ref<any[]>) {
+export function useSchoolYearCalendar(startYear: MaybeRefOrGetter<number>, events: Ref<any[]>) {
   const monthNames = [
     'styczeń', 'luty', 'marzec', 'kwiecień', 'maj', 'czerwiec',
     'lipiec', 'sierpień', 'wrzesień', 'październik', 'listopad', 'grudzień'
-  ]
-
-  // Kolejność miesięcy: wrzesień (8) -> grudzień (11), styczeń (0) -> sierpień (7)
-  const schoolMonthsOrder = [
-    { year: startYear, month: 8 },
-    { year: startYear, month: 9 },
-    { year: startYear, month: 10 },
-    { year: startYear, month: 11 },
-    { year: startYear + 1, month: 0 },
-    { year: startYear + 1, month: 1 },
-    { year: startYear + 1, month: 2 },
-    { year: startYear + 1, month: 3 },
-    { year: startYear + 1, month: 4 },
-    { year: startYear + 1, month: 5 },
-    { year: startYear + 1, month: 6 },
-    { year: startYear + 1, month: 7 }
   ]
 
   // Mapowanie kolorów z bazy na dokładne kolory szablonu
@@ -49,6 +35,23 @@ export function useSchoolYearCalendar(startYear: number, events: Ref<any[]>) {
   }
 
   const monthsGrid = computed<MonthGrid[]>(() => {
+    const yearStart = toValue(startYear)
+    // Kolejność miesięcy: wrzesień -> grudzień, styczeń -> sierpień
+    const schoolMonthsOrder = [
+      { year: yearStart, month: 8 },
+      { year: yearStart, month: 9 },
+      { year: yearStart, month: 10 },
+      { year: yearStart, month: 11 },
+      { year: yearStart + 1, month: 0 },
+      { year: yearStart + 1, month: 1 },
+      { year: yearStart + 1, month: 2 },
+      { year: yearStart + 1, month: 3 },
+      { year: yearStart + 1, month: 4 },
+      { year: yearStart + 1, month: 5 },
+      { year: yearStart + 1, month: 6 },
+      { year: yearStart + 1, month: 7 }
+    ]
+
     return schoolMonthsOrder.map(({ year, month }) => {
       const firstDay = new Date(year, month, 1)
       const daysInMonth = new Date(year, month + 1, 0).getDate()

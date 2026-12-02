@@ -28,6 +28,7 @@ Wersja opublikowana: [Kalendarz szkolny](https://kubaaaaa2000.github.io/kalendar
 ### Administrator
 
 - Logowanie odbywa się za pomocą adresu e-mail i hasła w Supabase Auth; z menu można też wywołać wylogowanie.
+- Zalogowany administrator może zmienić hasło w ustawieniach konta.
 - Po zalogowaniu widok kalendarza udostępnia przełącznik widoku publicznego i administracyjnego.
 - Na liście wydarzeń zalogowany użytkownik może edytować i usuwać wydarzenia.
 - Edycja zapisuje zmiany w tabeli `events`, a widok listy aktualizuje się bez przeładowania strony.
@@ -112,6 +113,7 @@ Wydarzenie jest powiązane z kategorią i rokiem szkolnym. Kalendarz i lista odc
 | `pages/calendar.vue` | Strona kalendarza i wybór widoku po zalogowaniu. |
 | `pages/list.vue` | Lista wydarzeń, filtrowanie, edycja i usuwanie. |
 | `pages/login.vue` | Formularz logowania administratora. |
+| `pages/settings.vue` | Zmiana hasła zalogowanego administratora. |
 | `components/CalendarPractice.vue` | Kalendarz z nawigacją miesięczną, filtrem kategorii i legendą dla użytkowników niezalogowanych. |
 | `plugins/v-calendar.ts` | Rejestracja V-Calendar i polskiej lokalizacji. |
 | `types/database.types.ts` | Typy bazy Supabase. |

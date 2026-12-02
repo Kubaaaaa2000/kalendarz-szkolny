@@ -4,5 +4,7 @@ export default defineNuxtRouteMiddleware((to, from) => {
   // Jeśli użytkownik NIE jest zalogowany i próbuje wejść na stronę chronioną (np. /dashboard lub /admin)
   if (!user.value) {
     return navigateTo('/calendar')
+  }else{
+    return navigateTo('/list')
   }
 })
