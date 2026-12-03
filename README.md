@@ -2,7 +2,7 @@
 
 Responsywna aplikacja internetowa do przeglądania kalendarza roku szkolnego i zarządzania wydarzeniami. Aplikacja korzysta z Nuxt 3, Vue 3, Nuxt UI, V-Calendar i Supabase.
 
-Wersja opublikowana: [Kalendarz szkolny](https://kubaaaaa2000.github.io/kalendarz-szkolny).
+Wersja opublikowana ( nie aktywna ): [Kalendarz szkolny](https://kubaaaaa2000.github.io/kalendarz-szkolny).
 
 ## Spis treści
 
@@ -55,8 +55,7 @@ Poniższa tabela opisuje stan widoczny w kodzie projektu. Wymagania oznaczone ja
 | Trwały zapis w bazie | Częściowo dostępny | Edycja i usuwanie zapisują się w Supabase; pozostałe operacje CRUD nie są zaimplementowane. |
 | Ochrona modyfikacji po stronie serwera/bazy | Do weryfikacji i wdrożenia | Interfejs pokazuje akcje modyfikacji po zalogowaniu oraz uprawnienia są także nałożone przez polityki RLS Supabase. |
 | Widok wszystkich 12 miesięcy roku szkolnego | Do wdrożenia | Kalendarz pokazuje miesiące z nawigacją poprzedni/następny, a nie cały rok jednocześnie. |
-| Legenda kolorów w publicznym kalendarzu | Do wdrożenia | Legenda występuje w komponencie widoku administracyjnego, nie w domyślnym widoku publicznym. |
-| Drukowanie wydarzeń | Do wdrożenia | Proponowany format wydruku opisano w następnej sekcji. |
+| Drukowanie wydarzeń | Dostępne | Proponowany format wydruku opisano w następnej sekcji. |
 
 ## Moduł drukowania wydarzeń - specyfikacja
 
